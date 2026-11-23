@@ -865,12 +865,15 @@ function ActivityDetailPage() {
           <div className="mb-6 flex gap-3">
             {hasVideo && (
               <div className="relative h-[360px] flex-[2] overflow-hidden rounded-2xl bg-brand-brown sm:h-[460px]">
-                {/* Peeche poster ka dhundhla (blur) hissa, taake vertical video
-                    ke dono taraf khali jagah achi lage */}
+                {/* Vertical video ke dono taraf saaf brand background:
+                    halki roshni aur chhote dots, blur photo ki jagah */}
                 <div
                   aria-hidden="true"
-                  className="absolute inset-0 scale-110 bg-cover bg-center blur-2xl"
-                  style={{ backgroundImage: `url(${cldVideoPoster(curVideo)})` }}
+                  className="absolute inset-0"
+                  style={{
+                    background:
+                      "radial-gradient(ellipse at 50% 40%, rgba(245,148,31,0.28), transparent 60%), radial-gradient(rgba(251,237,222,0.10) 1.2px, transparent 1.4px) 0 0 / 22px 22px, #3d2b1f",
+                  }}
                 />
                 <video
                   key={curVideo}
@@ -881,7 +884,7 @@ function ActivityDetailPage() {
                   autoPlay
                   playsInline
                   preload="metadata"
-                  className="relative mx-auto h-full w-auto max-w-full object-contain"
+                  className="relative mx-auto h-full w-auto max-w-full object-contain shadow-[0_10px_40px_rgba(0,0,0,0.45)]"
                 />
                 <button
                   type="button"

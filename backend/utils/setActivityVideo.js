@@ -31,7 +31,10 @@ const { cleanVideoUrl } = require("./safeUrl");
   }
   await mongoose.connect(process.env.MONGO_URI || process.env.MONGODB_URI);
   const esc = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const found = await Activity.find({ title: new RegExp(esc, "i") }).select("title videoUrl videoUrls");
+  let found = await Activity.find({ title: new RegExp(esc, "i") }).select("title videoUrl videoUrls");
+  // poora naam bilkul match ho to sirf wahi activity lo
+  const exact = found.filter((a) => a.title.trim().toLowerCase() === search.trim().toLowerCase());
+  if (found.length > 1 && exact.length === 1) found = exact;
   if (found.length === 0) console.log("Koi activity nahi mili:", search);
   else if (found.length > 1) {
     console.log("Ek se zyada mili, title aur specific likho:");
