@@ -617,6 +617,13 @@ export default function BookingPage() {
       });
       setBooking(data.booking);
 
+      // Free class (AED 0): backend booking seedha confirm kar deta hai,
+      // payment ka step hai hi nahi
+      if (data.booking?.status === "confirmed") {
+        handleConfirmed(data.booking);
+        return;
+      }
+
       const pi = await api.post("/payments/create-intent", {
         bookingId: data.booking._id,
       });
@@ -1088,7 +1095,11 @@ export default function BookingPage() {
                 disabled={reserving}
                 className="flex w-full items-center justify-center gap-2 rounded-lg bg-brand-orange py-3.5 text-sm font-bold text-white disabled:opacity-60"
               >
-                {reserving ? "Reserving your seat…" : "Continue to payment"}
+                {reserving
+                  ? "Reserving your seat…"
+                  : !isFlexiblePricing && Number(estimatedTotal) === 0
+                    ? "Confirm free booking"
+                    : "Continue to payment"}
               </button>
               <p className="mt-2.5 text-center text-[11px] opacity-55">
                 Your seat is held for 15 minutes once you continue.

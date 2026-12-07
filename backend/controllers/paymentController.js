@@ -889,4 +889,5 @@ module.exports = {
   handleWebhook,
   refundPayment,
   getEarnings,
+  sendBookingEmails, // free (AED 0) bookings bhi yehi emails bhejti hain
 };

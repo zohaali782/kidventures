@@ -405,6 +405,16 @@ const createBooking = async (req, res, next) => {
     );
     const primarySession = sortedSessions[0];
 
+    /**
+     * FREE CLASS (jaise free trial): raqam 0 ho to Stripe payment ho hi
+     * nahi sakti (Stripe 0 ki payment nahi leta). Pehle aisi booking
+     * "pending" ban kar 15 minute baad khud cancel ho jati thi, yaani free
+     * class kabhi book hi nahi hoti thi. Ab 0 wali booking seedha confirmed
+     * banti hai. paymentStatus "external" is liye ke hamare paas koi paisa
+     * nahi aaya: refund ke raaste ise apna nahi samjhenge.
+     */
+    const isFree = totalAmount === 0;
+
     try {
       const booking = await Booking.create({
         parent: req.user._id,
@@ -449,14 +459,47 @@ const createBooking = async (req, res, next) => {
         instructorEarning,
         totalAmount,
 
-        status: "pending",
-        paymentStatus: "unpaid",
-        reservationExpiresAt: new Date(
-          Date.now() + RESERVATION_MINUTES * 60 * 1000,
-        ),
+        ...(isFree
+          ? { status: "confirmed", paymentStatus: "external" }
+          : {
+              status: "pending",
+              paymentStatus: "unpaid",
+              reservationExpiresAt: new Date(
+                Date.now() + RESERVATION_MINUTES * 60 * 1000,
+              ),
+            }),
 
         parentNotes: parentNotes?.slice(0, 500),
       });
+
+      if (isFree) {
+        // Wohi kaam jo paid booking par payment ke baad hote hain:
+        // class ke stats, phir parent aur instructor ko confirmation email.
+        await Activity.updateOne(
+          { _id: booking.activity },
+          {
+            $inc: {
+              "stats.totalBookings": 1,
+              "stats.totalStudents": booking.numberOfChildren,
+            },
+          },
+        ).catch((err) =>
+          console.error(`! Stats update failed (free booking): ${err.message}`),
+        );
+
+        // Late require: paymentController ko top par lene se circular
+        // import ka khatra nahi rehta
+        const { sendBookingEmails } = require("./paymentController");
+        sendBookingEmails(booking._id).catch((e) =>
+          console.error("[email] free booking emails failed:", e.message),
+        );
+
+        return res.status(201).json({
+          success: true,
+          message: "Booking confirmed. See you there!",
+          booking,
+        });
+      }
 
       res.status(201).json({
         success: true,
