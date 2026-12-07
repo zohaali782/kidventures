@@ -211,6 +211,7 @@ const navItems = [
   { key: "classes", label: "Classes", icon: IcClasses },
   { key: "users", label: "Users", icon: IcUser },
   { key: "bookings", label: "Bookings", icon: IcBook },
+  { key: "pendingBookings", label: "Pending Bookings", icon: IcBook },
   { key: "refunds", label: "Refunds", icon: IcBook },
   { key: "payouts", label: "Payouts", icon: IcBook },
   { key: "reviews", label: "Reviews", icon: IcBook },
@@ -585,6 +586,47 @@ export default function AdminDashboard() {
   const [bookingsLoading, setBookingsLoading] = useState(false);
   const [refundFor, setRefundFor] = useState(null); // booking object
 
+  /* ------------------- pending fundraiser / trial bookings -------------------
+   *
+   * Charity fundraiser (aur trial) class par parent Kidventures par pay nahi
+   * karta, sirf seat rokta hai. Booking "pending" rehti hai jab tak koi
+   * WhatsApp screenshot dekh kar confirm na kare. Pehle sirf instructor
+   * confirm kar sakta tha; backend admin ko pehle se ijazat deta hai, yeh
+   * tab admin ko bhi sab instructors ki aisi bookings dikhata hai.
+   * 24 ghante baad system seat chhor deta hai ("Expired"), lekin 7 din tak
+   * confirm ho sakti hai agar seat abhi khali ho.
+   */
+  const [fbPending, setFbPending] = useState([]);
+  const [fbPendingLoading, setFbPendingLoading] = useState(false);
+  const [fbConfirmingId, setFbConfirmingId] = useState(null);
+
+  const loadFbPending = useCallback(async () => {
+    setFbPendingLoading(true);
+    try {
+      const { data } = await api.get("/bookings/fundraiser/pending");
+      setFbPending(toList(data.bookings));
+    } catch {
+      /* ignore */
+    } finally {
+      setFbPendingLoading(false);
+    }
+  }, []);
+
+  const confirmFbBooking = async (booking) => {
+    setFbConfirmingId(booking._id);
+    try {
+      const { data } = await api.put(
+        `/bookings/fundraiser/${booking._id}/confirm`,
+      );
+      flash(data?.message || "Booking confirmed.");
+    } catch (err) {
+      flash(err?.response?.data?.message || "Couldn't confirm this booking.");
+    } finally {
+      setFbConfirmingId(null);
+      loadFbPending();
+    }
+  };
+
   /* ---------------------------- pending refunds ----------------------------
    *
    * Jab parent booking cancel karta hai to paisa khud-ba-khud wapas nahi jata,
@@ -850,7 +892,8 @@ export default function AdminDashboard() {
   /* ------------------------------ tab loading ------------------------------ */
   useEffect(() => {
     loadStats();
-  }, [loadStats]);
+    loadFbPending(); // sidebar badge ke liye ginti
+  }, [loadStats, loadFbPending]);
 
   useEffect(() => {
     if (tab === "verification") loadPending();
@@ -859,6 +902,7 @@ export default function AdminDashboard() {
     if (tab === "users") loadUsers();
     if (tab === "bookings") loadBookings();
     if (tab === "refunds") loadRefundQueue();
+    if (tab === "pendingBookings") loadFbPending();
     if (tab === "payouts") loadPayouts(payoutFilter);
     if (tab === "reviews") loadReviews();
     if (tab === "categories") loadCategoriesTab();
@@ -905,6 +949,12 @@ export default function AdminDashboard() {
                   {pending.length}
                 </span>
               )}
+              {key === "pendingBookings" &&
+                fbPending.filter((b) => b.status === "pending").length > 0 && (
+                  <span className="ml-auto rounded-full bg-brand-orange px-2 py-0.5 text-[10px] font-bold text-white">
+                    {fbPending.filter((b) => b.status === "pending").length}
+                  </span>
+                )}
             </button>
           );
         })}
@@ -1460,6 +1510,88 @@ export default function AdminDashboard() {
           )}
 
           {/* REFUNDS, cancelled bookings waiting on a refund decision */}
+          {tab === "pendingBookings" && (
+            <div className="rounded-2xl bg-white px-4.5 shadow-sm">
+              <div className="border-b border-gray-100 py-4">
+                <div className="text-sm font-bold">
+                  Bookings waiting for confirmation
+                </div>
+                <div className="mt-1 text-xs opacity-65">
+                  Charity and trial classes: parents reserve a seat and pay
+                  outside Kidventures. Check their screenshot on WhatsApp, then
+                  confirm. A held seat is released after 24 hours ("Expired"),
+                  but it can still be confirmed for 7 days if the seat is free.
+                </div>
+              </div>
+
+              {fbPendingLoading && fbPending.length === 0 ? (
+                <div className="py-10 text-center text-sm opacity-60">
+                  Loading…
+                </div>
+              ) : fbPending.length === 0 ? (
+                <div className="py-10 text-center text-sm opacity-60">
+                  No bookings waiting. All caught up!
+                </div>
+              ) : (
+                fbPending.map((b) => (
+                  <div
+                    key={b._id}
+                    className="flex flex-wrap items-center gap-3 border-b border-gray-100 py-3.5 last:border-b-0"
+                  >
+                    <div className="min-w-[200px] flex-1">
+                      <div className="text-sm font-bold">
+                        {b.offlineParent?.name || "Parent"}
+                        <span className="ml-2 text-xs font-normal opacity-60">
+                          {b.bookingNumber}
+                        </span>
+                        {b.status === "cancelled" ? (
+                          <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">
+                            Expired
+                          </span>
+                        ) : (
+                          <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                            Waiting
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs opacity-70">
+                        {b.activity?.title || b.activityTitle || "Class"} ·{" "}
+                        {b.numberOfChildren} child
+                        {b.numberOfChildren === 1 ? "" : "ren"}
+                      </div>
+                      <div className="text-xs opacity-60">
+                        {b.bundleSessions?.length > 1
+                          ? b.bundleSessions.map((ses) => fmtDate(ses.date)).join(", ")
+                          : fmtDate(b.sessionDate)}
+                        {b.offlineParent?.phone ? ` · ${b.offlineParent.phone}` : ""}
+                        {b.offlineParent?.email ? ` · ${b.offlineParent.email}` : ""}
+                      </div>
+                    </div>
+
+                    {b.offlineParent?.phone && (
+                      <a
+                        href={waLink(b.offlineParent.phone)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-lg border border-[#25D366] bg-white px-3 py-1.5 text-xs font-semibold text-[#25D366] no-underline"
+                      >
+                        WhatsApp
+                      </a>
+                    )}
+
+                    <button
+                      onClick={() => confirmFbBooking(b)}
+                      disabled={fbConfirmingId === b._id}
+                      className="rounded-lg bg-brand-orange px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                    >
+                      {fbConfirmingId === b._id ? "Saving…" : "Confirm booking"}
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
           {tab === "refunds" && (
             <div className="rounded-2xl bg-white px-4.5 shadow-sm">
               <div className="border-b border-gray-100 py-4">
