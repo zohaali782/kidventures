@@ -358,9 +358,17 @@ export default function InstructorDashboard() {
   const stats = [
     {
       label: "Total Bookings",
-      value: profile?.stats?.totalBookings ?? bookings.length,
+      // Profile ke stats kabhi update nahi hote the (hamesha 0), is liye
+      // asal bookings se ginte hain. Cancelled/refunded nahi ginte.
+      value: bookings.filter((b) => ["confirmed", "completed"].includes(b.status))
+        .length,
     },
-    { label: "Total Students", value: profile?.stats?.totalStudents ?? 0 },
+    {
+      label: "Total Students",
+      value: bookings
+        .filter((b) => ["confirmed", "completed"].includes(b.status))
+        .reduce((n, b) => n + (Number(b.numberOfChildren) || 0), 0),
+    },
     { label: "Active Classes", value: classes.length },
     { label: "This Month", value: AED(earn.thisMonth) },
     {
