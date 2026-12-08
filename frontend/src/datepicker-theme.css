@@ -30,6 +30,34 @@
   border-radius: 50%;
 }
 
+/* Jis din ki saari seats bhar chuki hain. Pehle woh din baqi band dinon
+   jaisa halka dikhta tha, is liye parent ko samajh nahi aata tha ke din
+   mojood hai magar full hai, aur woh baar baar koshish karta tha. Ab
+   laal rang aur kati hui tareekh se foran pata chal jata hai. */
+.react-datepicker__day--kv-full,
+.react-datepicker__day--kv-full.react-datepicker__day--disabled {
+  color: #c0392b;
+  background-color: #fdecea;
+  border-radius: 50%;
+  text-decoration: line-through;
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.react-datepicker__day--kv-full:hover {
+  background-color: #fdecea;
+}
+
+/* Jin dinon par class hi nahi (ya guzar chuke hain) woh halke rehen,
+   aur hover par unhen numaya na kiya jaye. */
+.react-datepicker__day--disabled:not(.react-datepicker__day--kv-full) {
+  color: #c9c9c9;
+}
+
+.react-datepicker__day--disabled:hover {
+  background-color: transparent;
+}
+
 .react-datepicker__navigation-icon::before {
   border-color: #f5941f;
 }

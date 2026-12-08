@@ -3,6 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
+import "../datepicker-theme.css";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
@@ -455,21 +456,64 @@ function ActivityDetailPage() {
   }, [activity]);
 
   /* ---- helpers on raw activity ---- */
+
+  /**
+   * Jis session ki saari seats bhar chuki hain woh calendar me bilkul
+   * nahi aani chahiye. Pehle full date bhi click ho jati thi, parent
+   * poora form bhar leta tha aur usay lagta tha booking ho gayi, jabke
+   * seat na hone ki wajah se booking banti hi nahi thi.
+   */
+  function sessionHasSeats(s) {
+    if (!s || s.capacity == null) return true; // capacity set hi nahi
+    return s.capacity - (s.seatsBooked || 0) > 0;
+  }
+  function isBookableSession(s, now) {
+    return (
+      s?.date &&
+      new Date(s.date) >= now &&
+      s.status !== "cancelled" &&
+      sessionHasSeats(s)
+    );
+  }
   function futureSessionDates(a) {
     if (!Array.isArray(a?.sessions)) return [];
     const now = new Date();
     now.setHours(0, 0, 0, 0);
     const uniq = new Map();
     a.sessions
-      .filter(
-        (s) => s?.date && new Date(s.date) >= now && s.status !== "cancelled",
-      )
+      .filter((s) => isBookableSession(s, now))
       .forEach((s) => {
         const d = new Date(s.date);
         d.setHours(0, 0, 0, 0);
         uniq.set(d.getTime(), d);
       });
     return [...uniq.values()].sort((x, y) => x - y);
+  }
+  /** Woh future sessions jo cancel nahi huin, full chahe ho gayi hon. */
+  function futureSessionsAny(a) {
+    if (!Array.isArray(a?.sessions)) return [];
+    const now = new Date();
+    now.setHours(0, 0, 0, 0);
+    return a.sessions.filter(
+      (s) => s?.date && new Date(s.date) >= now && s.status !== "cancelled",
+    );
+  }
+  /**
+   * Woh tareekhen jin ka har session bhar chuka hai. Calendar me inhen
+   * laal aur kata hua dikhate hain, chhupate nahi: parent ko dikhna
+   * chahiye ke class us din hai magar jagah nahi bachi.
+   */
+  function fullSessionDateKeys(a) {
+    const byDay = new Map();
+    futureSessionsAny(a).forEach((s) => {
+      const d = new Date(s.date);
+      d.setHours(0, 0, 0, 0);
+      const key = d.getTime();
+      byDay.set(key, (byDay.get(key) || false) || sessionHasSeats(s));
+    });
+    return new Set(
+      [...byDay.entries()].filter(([, hasSeats]) => !hasSeats).map(([k]) => k),
+    );
   }
   function timesForDate(a, date) {
     if (!Array.isArray(a?.sessions) || !date) return [];
@@ -478,7 +522,8 @@ function ActivityDetailPage() {
         (s) =>
           s?.date &&
           sameDay(new Date(s.date), date) &&
-          s.status !== "cancelled",
+          s.status !== "cancelled" &&
+          sessionHasSeats(s),
       )
       .map((s) => s.startTime || s.time)
       .filter(Boolean);
@@ -774,6 +819,11 @@ function ActivityDetailPage() {
   const nothingToBook = isPackageOnly
     ? packages.length === 0
     : dates.length === 0;
+  /* Dates to hain, magar sab bhar chuki hain. Parent ko "koi class hi
+     nahi" kehna galat hoga, is liye alag paighaam. */
+  const allDatesFull =
+    !isPackageOnly && dates.length === 0 && futureSessionsAny(a).length > 0;
+  const fullDateKeys = fullSessionDateKeys(a);
   const seatsLeft = isPackageOnly
     ? chosenPackage
       ? chosenPackage.seatsLeft
@@ -1472,7 +1522,9 @@ function ActivityDetailPage() {
               <div className="rounded-[10px] bg-brand-cream/60 px-4 py-4 text-center text-[13px] text-brand-brown/70">
                 {isPackageOnly
                   ? "No packages open for booking right now."
-                  : "No upcoming sessions scheduled yet."}
+                  : allDatesFull
+                    ? "Every upcoming date is fully booked. Please check back soon, new dates are added regularly."
+                    : "No upcoming sessions scheduled yet."}
               </div>
             ) : (
               <>
@@ -1619,7 +1671,11 @@ function ActivityDetailPage() {
                     <div className="mb-2.5 text-[13px] font-bold">
                       Select Date
                     </div>
-                    <div className="mb-4 flex justify-center [&_.react-datepicker]:border-gray-200">
+                    <div
+                      className={`flex justify-center [&_.react-datepicker]:border-gray-200 ${
+                        fullDateKeys.size > 0 ? "mb-2" : "mb-4"
+                      }`}
+                    >
                       <DatePicker
                         selected={selectedDate}
                         onChange={(date) => {
@@ -1629,9 +1685,29 @@ function ActivityDetailPage() {
                         }}
                         includeDates={dates}
                         minDate={new Date()}
+                        dayClassName={(d) => {
+                          const k = new Date(d);
+                          k.setHours(0, 0, 0, 0);
+                          return fullDateKeys.has(k.getTime())
+                            ? "react-datepicker__day--kv-full"
+                            : undefined;
+                        }}
                         inline
                       />
                     </div>
+
+                    {fullDateKeys.size > 0 && (
+                      <div className="mb-4 flex items-center justify-center gap-4 text-[11px] text-brand-brown/60">
+                        <span className="flex items-center gap-1.5">
+                          <span className="inline-block h-2.5 w-2.5 rounded-full border border-brand-orange bg-white" />
+                          Available
+                        </span>
+                        <span className="flex items-center gap-1.5">
+                          <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#fdecea] ring-1 ring-[#c0392b]/40" />
+                          <span className="line-through">Fully booked</span>
+                        </span>
+                      </div>
+                    )}
 
                     <div className="mb-2.5 text-[13px] font-bold">
                       Available Time
@@ -1805,12 +1881,20 @@ function ActivityDetailPage() {
                   }}
                   className={`block rounded-[10px] py-3 text-center text-sm font-bold text-white no-underline ${
                     nothingToBook ||
-                    (isPackageOnly && (!chosenPackage || chosenPackage.seatsLeft <= 0))
+                    (isPackageOnly && (!chosenPackage || chosenPackage.seatsLeft <= 0)) ||
+                    /* Seat baqi na ho to button dabna hi nahi chahiye,
+                       warna parent form bhar kar samajhta hai booking
+                       ho gayi. */
+                    (!isPackageOnly && seatsLeft != null && seatsLeft <= 0)
                       ? "pointer-events-none bg-gray-300"
                       : "bg-brand-sky"
                   }`}
                 >
-                  {isPackageOnly ? "Book Package" : "Book Now"}
+                  {isPackageOnly
+                    ? "Book Package"
+                    : seatsLeft != null && seatsLeft <= 0
+                      ? "Fully booked"
+                      : "Book Now"}
                 </Link>
                 <div className="mt-2.5 flex items-center justify-center gap-1 text-[11px] text-brand-brown/55">
                   <LockIcon /> Secure payment
