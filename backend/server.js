@@ -39,6 +39,7 @@ const sanitizeRequest = require("./middleware/sanitize");
 const { handleWebhook } = require("./controllers/paymentController");
 const releaseExpiredReservations = require("./utils/releaseExpiredReservations");
 const remindPendingFundraiser = require("./utils/remindPendingFundraiser");
+const sendClassReminders = require("./utils/sendClassReminders");
 
 const app = express();
 
@@ -182,6 +183,10 @@ mongoose
       // Fundraiser: expire hone se ~4 ghante pehle instructor ko yaad dihani
       setInterval(remindPendingFundraiser, 10 * 60 * 1000);
       remindPendingFundraiser();
+
+      // Class se ek din pehle parent aur instructor dono ko yaad dihani
+      setInterval(sendClassReminders, 15 * 60 * 1000);
+      sendClassReminders();
     } else {
       console.log(`Reservation cleanup skipped on worker ${instanceId}`);
     }

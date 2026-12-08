@@ -198,7 +198,9 @@ function bookingConfirmedParent({ parentName, booking, onlineLink }) {
     html: layout({
       heading: `You're booked in, ${parentName || "there"}!`,
       body: `
-        <p style="margin:0 0 16px 0;">Payment received. Your spot for
+        <p style="margin:0 0 16px 0;">${
+          Number(booking.totalAmount) === 0 ? "" : "Payment received. "
+        }Your spot for
         <strong>${esc(booking.activityTitle)}</strong> is confirmed.</p>
         <table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #eee;margin-bottom:16px;">
           ${row("Class", booking.activityTitle)}
@@ -206,7 +208,11 @@ function bookingConfirmedParent({ parentName, booking, onlineLink }) {
           ${rowRaw("When", fmtWhen(booking))}
           ${row("Children", kids)}
           ${discountLine}
-          ${row("Total paid", aed(booking.totalAmount))}
+          ${
+            Number(booking.totalAmount) === 0
+              ? row("Price", "Free")
+              : row("Total paid", aed(booking.totalAmount))
+          }
           ${row("Booking ref", booking.bookingNumber)}
         </table>
         ${
@@ -250,6 +256,113 @@ function newBookingInstructor({ instructorName, booking }) {
           ${row("Children", String(booking.numberOfChildren))}
           ${row("Your earning", aed(booking.instructorEarning))}
         </table>
+        <p style="margin:0;font-size:13px;color:#777;">
+          Child names and any allergy notes are in your dashboard.
+        </p>`,
+      ctaText: "Open dashboard",
+      ctaUrl: `${APP()}/instructor/dashboard`,
+    }),
+  };
+}
+
+/* ---------- 2b. Parent: class kal hai ---------- */
+/**
+ * Class se ek din pehle wali yaad dihani.
+ *
+ * Online class ka joining link yahan dobara jata hai. Booking confirm
+ * hone wali email hafton purani ho sakti hai aur parent ko inbox me
+ * dhoondhni parti hai, is liye link us waqt bhejna behtar hai jab us ki
+ * zaroorat hai. Link har baar Activity se taza parha jata hai, to
+ * instructor ne beech me Zoom badla ho to naya hi jayega.
+ */
+function classReminderParent({ parentName, booking, when, onlineLink }) {
+  const kids = (booking.children || []).map((c) => c.name).join(", ");
+
+  return {
+    subject: subj(`Tomorrow: ${booking.activityTitle}`),
+    html: layout({
+      heading: `See you tomorrow, ${parentName || "there"}!`,
+      body: `
+        <p style="margin:0 0 16px 0;">A quick reminder that
+        <strong>${esc(booking.activityTitle)}</strong> is tomorrow.</p>
+        <table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #eee;margin-bottom:16px;">
+          ${row("Class", booking.activityTitle)}
+          ${row("When", when)}
+          ${kids ? row("Children", kids) : ""}
+          ${row("Booking ref", booking.bookingNumber)}
+        </table>
+        ${
+          onlineLink
+            ? `<table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:16px;">
+          <tr><td style="background:#f6f3ee;border-radius:10px;padding:14px 16px;">
+            <div style="font-weight:bold;font-size:14px;margin-bottom:6px;">Joining link</div>
+            <a href="${esc(onlineLink)}" style="font-size:13px;color:#1a73e8;word-break:break-all;">${esc(onlineLink)}</a>
+            <div style="font-size:12px;color:#777;margin-top:6px;">
+              Open this link at the start time. Joining a few minutes early helps.
+            </div>
+          </td></tr>
+        </table>`
+            : ""
+        }
+        <p style="margin:0;font-size:13px;color:#777;">
+          Can't make it? Let us know as early as you can so another child
+          can take the spot.
+        </p>`,
+      ctaText: "View my bookings",
+      ctaUrl: `${APP()}/parent/dashboard`,
+    }),
+  };
+}
+
+/* ---------- 2c. Instructor: kal ki class ka khulasa ---------- */
+/**
+ * Instructor ko poore session ka EK email, chahe us din 10 bookings hon.
+ * Online class par link bhi sath jata hai: agar woh khali ho to email
+ * saaf kehti hai ke link abhi add nahi hua, warna parents ko kuch nahi
+ * milta aur kisi ko pata nahi chalta.
+ */
+function classReminderInstructor({
+  instructorName,
+  activityTitle,
+  when,
+  bookingsCount,
+  childrenCount,
+  onlineLink,
+  isOnline,
+}) {
+  return {
+    subject: subj(`Tomorrow: ${activityTitle}`),
+    html: layout({
+      heading: `You have a class tomorrow, ${instructorName || "there"}`,
+      body: `
+        <p style="margin:0 0 16px 0;">Here's what's booked for tomorrow.</p>
+        <table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #eee;margin-bottom:16px;">
+          ${row("Class", activityTitle)}
+          ${row("When", when)}
+          ${row("Bookings", String(bookingsCount))}
+          ${row("Children", String(childrenCount))}
+        </table>
+        ${
+          isOnline
+            ? onlineLink
+              ? `<table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:16px;">
+          <tr><td style="background:#f6f3ee;border-radius:10px;padding:14px 16px;">
+            <div style="font-weight:bold;font-size:14px;margin-bottom:6px;">Joining link sent to parents</div>
+            <a href="${esc(onlineLink)}" style="font-size:13px;color:#1a73e8;word-break:break-all;">${esc(onlineLink)}</a>
+          </td></tr>
+        </table>`
+              : `<table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:16px;">
+          <tr><td style="background:#fdecea;border-radius:10px;padding:14px 16px;">
+            <div style="font-weight:bold;font-size:14px;color:#c0392b;margin-bottom:6px;">No joining link yet</div>
+            <div style="font-size:13px;color:#7b241c;">
+              This is an online class but no Zoom or Meet link has been added,
+              so parents haven't received one. Please add it today:
+              My Classes &rarr; Edit &rarr; Joining link.
+            </div>
+          </td></tr>
+        </table>`
+            : ""
+        }
         <p style="margin:0;font-size:13px;color:#777;">
           Child names and any allergy notes are in your dashboard.
         </p>`,
@@ -539,6 +652,8 @@ module.exports = {
   fundraiserBookingPendingInstructor,
   bookingConfirmedParent,
   newBookingInstructor,
+  classReminderParent,
+  classReminderInstructor,
   instructorApproved,
   instructorRejected,
   classApproved,

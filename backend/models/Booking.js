@@ -221,6 +221,13 @@ const bookingSchema = new mongoose.Schema(
     emailsSent: {
       confirmation: { type: Boolean, default: false },
       reminder24h: { type: Boolean, default: false },
+      /**
+       * Jin session dates ki yaad dihani ja chuki hai. Bundle booking me
+       * kai din hote hain aur har din ki apni reminder jati hai, is liye
+       * ek boolean kaafi nahi tha. Reminder cron isi array ko $addToSet
+       * karta hai, isi se dobara email nahi jati.
+       */
+      reminderSentFor: [Date],
       cancellation: { type: Boolean, default: false },
       // Fundraiser: expire hone se pehle instructor ko yaad dihani email
       fundraiserReminder: { type: Boolean, default: false },

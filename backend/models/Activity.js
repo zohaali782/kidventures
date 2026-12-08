@@ -23,6 +23,13 @@ const sessionSchema = new mongoose.Schema(
       enum: ["scheduled", "cancelled", "completed"],
       default: "scheduled",
     },
+    /**
+     * Instructor ko is session ki yaad dihani email kab gayi. Reminder
+     * cron isi se tay karta hai ke email ja chuki hai: parent ko har
+     * booking par alag email jati hai, magar instructor ko poore session
+     * ka ek hi khulasa, chahe us din 10 bookings hon.
+     */
+    reminderSentAt: { type: Date },
   },
   {
     timestamps: true,
