@@ -28,3 +28,16 @@ test("confirmation email without a promo has no promo line", () => {
   });
   assert.doesNotMatch(html, /Promo code/);
 });
+
+test("trial thank-you email carries the TRIAL code, the parent's name and escapes input", () => {
+  const { subject, html } = tpl.trialPromoEmail({
+    parentName: "Sara <b>",
+    classTitle: "Know Yourself",
+  });
+  assert.match(subject, /5% off/);
+  assert.match(html, />TRIAL</);
+  assert.match(html, /Sara &lt;b&gt;/);
+  assert.doesNotMatch(html, /Sara <b>/);
+  assert.match(html, /Know Yourself/);
+  assert.match(html, /same instructor/);
+});

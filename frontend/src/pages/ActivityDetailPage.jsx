@@ -278,6 +278,28 @@ function ActivityDetailPage() {
   // "Booked a free trial? Use code TRIAL" wali line: server batata hai ke is
   // class par code chal sakta hai ya nahi (hook hai, early returns se pehle).
   const [trialPromo, setTrialPromo] = useState(null);
+  const [trialCopied, setTrialCopied] = useState(false);
+
+  // Code ek tap me copy (clipboard na chale to purana tareeqa)
+  const copyTrialCode = async () => {
+    if (!trialPromo?.code) return;
+    try {
+      await navigator.clipboard.writeText(trialPromo.code);
+    } catch {
+      try {
+        const t = document.createElement("textarea");
+        t.value = trialPromo.code;
+        document.body.appendChild(t);
+        t.select();
+        document.execCommand("copy");
+        document.body.removeChild(t);
+      } catch {
+        return;
+      }
+    }
+    setTrialCopied(true);
+    setTimeout(() => setTrialCopied(false), 2000);
+  };
   const trialPromoActivityId = activity?._id || activity?.id;
   useEffect(() => {
     if (!trialPromoActivityId) return undefined;
@@ -1925,9 +1947,17 @@ function ActivityDetailPage() {
                 {trialPromo && (
                   <p className="mt-3 rounded-lg bg-brand-cream px-3 py-2 text-center text-xs font-semibold text-brand-brown">
                     Booked a free trial? Use code{" "}
-                    <span className="font-bold tracking-wider text-brand-orange">
+                    <button
+                      type="button"
+                      onClick={copyTrialCode}
+                      aria-label={`Copy code ${trialPromo.code}`}
+                      className="inline-flex items-center gap-1 rounded-md border border-brand-orange/40 bg-white px-2 py-0.5 align-middle font-bold tracking-wider text-brand-orange"
+                    >
                       {trialPromo.code}
-                    </span>{" "}
+                      <span className="text-[10px] font-semibold tracking-normal">
+                        {trialCopied ? "Copied!" : "Copy"}
+                      </span>
+                    </button>{" "}
                     at checkout for {trialPromo.percent}% off.
                   </p>
                 )}

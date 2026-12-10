@@ -324,6 +324,47 @@ function classReminderParent({ parentName, booking, when, onlineLink }) {
   };
 }
 
+/* ---------- 2b2. Parent: free trial ke baad thank you + TRIAL code ---------- */
+/**
+ * Trial class ke baad hauslay wali email, sath me code TRIAL (5% off).
+ * Code sab ke liye ek hi hai; haqdar server dekhta hai (promoService.js).
+ */
+function trialPromoEmail({ parentName, classTitle }) {
+  return {
+    subject: subj("A great start! Here is 5% off your next class"),
+    html: layout({
+      heading: `What a great start, ${parentName || "there"}!`,
+      body: `
+        <p style="margin:0 0 16px 0;">Thank you for joining
+        ${classTitle ? `<strong>${esc(classTitle)}</strong>` : "the free trial"}.
+        Trying something new is the hardest part, and your child just did it.
+        Every child grows at their own pace, and each class adds a little more
+        confidence, curiosity and skill. We would love to see them keep going.</p>
+        <p style="margin:0 0 16px 0;">As a thank-you for taking that first step,
+        here is a special code for your first paid class with the
+        same instructor:</p>
+        <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:16px;">
+          <tr><td align="center" style="background:#f6f3ee;border-radius:10px;padding:18px 16px;">
+            <div style="font-size:12px;color:#777;margin-bottom:6px;">Your code for 5% off</div>
+            <div style="font-size:28px;font-weight:bold;letter-spacing:4px;color:${BRAND.brown};">TRIAL</div>
+          </td></tr>
+        </table>
+        <p style="margin:0 0 8px 0;font-weight:bold;">How to use it</p>
+        <ol style="margin:0 0 16px 18px;padding:0;">
+          <li>Open the instructor's paid class on Kidventures and choose a date.</li>
+          <li>Tap Book Now and pick your child.</li>
+          <li>Type <strong>TRIAL</strong> in the "Have a promo code?" box and tap Apply.</li>
+        </ol>
+        <p style="margin:0;font-size:13px;color:#777;">
+          The code works once per family, only for parents who joined the free
+          trial, and only on that instructor's paid classes.
+        </p>`,
+      ctaText: "Browse classes",
+      ctaUrl: `${APP()}/activities`,
+    }),
+  };
+}
+
 /* ---------- 2c. Instructor: kal ki class ka khulasa ---------- */
 /**
  * Instructor ko poore session ka EK email, chahe us din 10 bookings hon.
@@ -663,6 +704,7 @@ module.exports = {
   bookingConfirmedParent,
   newBookingInstructor,
   classReminderParent,
+  trialPromoEmail,
   classReminderInstructor,
   instructorApproved,
   instructorRejected,
