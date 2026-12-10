@@ -193,6 +193,15 @@ function bookingConfirmedParent({ parentName, booking, onlineLink }) {
         )
       : "";
 
+  // Promo code laga ho to alag line, warna total aur price me farq samajh nahi aata
+  const promoLine =
+    Number(booking.promo?.discountAmount) > 0
+      ? row(
+          `Promo code ${booking.promo.code} (${booking.promo.percent}%)`,
+          `- ${aed(booking.promo.discountAmount)}`,
+        )
+      : "";
+
   return {
     subject: subj(`Booking confirmed: ${booking.activityTitle}`),
     html: layout({
@@ -208,6 +217,7 @@ function bookingConfirmedParent({ parentName, booking, onlineLink }) {
           ${rowRaw("When", fmtWhen(booking))}
           ${row("Children", kids)}
           ${discountLine}
+          ${promoLine}
           ${
             Number(booking.totalAmount) === 0
               ? row("Price", "Free")

@@ -1,5 +1,6 @@
 const Booking = require("../models/Booking");
 const Activity = require("../models/Activity");
+const promoService = require("./promoService");
 
 /**
  * Expire hui reservations ki seats wapas chhodta hai.
@@ -75,6 +76,11 @@ const releaseExpiredReservations = async () => {
         skipped++;
         continue;
       }
+
+      // Promo code laga tha to wapas parent ko mil jaye (payment hui hi nahi).
+      await promoService
+        .releaseCodeForBooking(booking._id)
+        .catch((e) => console.error("[promo] release failed:", e.message));
 
       // 2. Ab seat wapas chhodo. Pehle cancel, phir seat, is tarteeb se
       //    seat kabhi do dafa release nahi hoti. Bundle booking ho to

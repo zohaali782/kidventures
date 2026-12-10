@@ -14,6 +14,7 @@ import api from "../api/axios";
 import { getStoredUser } from "../api/auth";
 import { pickImg } from "../api/normalize";
 import { sessionNotStarted } from "../utils/sessionTime";
+import { promoTotals } from "../utils/promoMath";
 
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY);
 
@@ -297,6 +298,33 @@ export default function BookingPage() {
   // Flexible pricing - jab instructor ne "let parents choose their own
   // amount" on kar rakha ho, ye per-child amount parent khud type karta hai.
   const [customAmount, setCustomAmount] = useState("");
+
+  // Trial promo code TRIAL, 5% (server hi asli faisla karta hai)
+  const [promoInput, setPromoInput] = useState("");
+  const [appliedPromo, setAppliedPromo] = useState(null); // { code, percent }
+  const [suggestedPromo, setSuggestedPromo] = useState(null); // { code, percent }
+  const [promoMsg, setPromoMsg] = useState("");
+  const [promoBusy, setPromoBusy] = useState(false);
+
+  // Parent ka apna chalta hua code mile to checkout par suggest kar do.
+  // (Hook hai, is liye early returns se PEHLE; activity ki asli id chahiye,
+  // URL ka hissa slug bhi ho sakta hai.)
+  const promoActivityId = activity?._id || activity?.id;
+  useEffect(() => {
+    if (!promoActivityId) return undefined;
+    let alive = true;
+    api
+      .get("/promo/mine", { params: { activityId: promoActivityId } })
+      .then(({ data }) => {
+        if (alive && data?.code) {
+          setSuggestedPromo({ code: data.code, percent: data.percent });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [promoActivityId]);
 
   const [booking, setBooking] = useState(null);
   const [clientSecret, setClientSecret] = useState("");
@@ -615,6 +643,7 @@ export default function BookingPage() {
           : { sessionId: selectedSessionId }),
         childIds: selectedChildIds,
         ...(isFlexiblePricing ? { customAmount: Number(customAmount) } : {}),
+        ...(appliedPromo ? { promoCode: appliedPromo.code } : {}),
       });
       setBooking(data.booking);
 
@@ -639,12 +668,35 @@ export default function BookingPage() {
         selectedChildIds,
       });
     } catch (err) {
-      setStepError(
-        err?.response?.data?.message ||
-          "Couldn't reserve your seats. Please try again.",
-      );
+      const msg = err?.response?.data?.message;
+      // Code ne kaam nahi kiya (expire / use ho gaya): hata do, parent dobara dekh le
+      if (appliedPromo && /\bcode\b/i.test(msg || "")) {
+        setAppliedPromo(null);
+        setPromoMsg(msg);
+      }
+      setStepError(msg || "Couldn't reserve your seats. Please try again.");
     } finally {
       setReserving(false);
+    }
+  };
+
+  const handleApplyPromo = async (codeArg) => {
+    const code = String(codeArg ?? promoInput).trim();
+    if (!code) return;
+    setPromoBusy(true);
+    setPromoMsg("");
+    try {
+      const { data } = await api.post("/promo/check", { code, activityId });
+      setAppliedPromo({ code: data.code, percent: data.percent });
+      setPromoInput("");
+    } catch (e) {
+      setAppliedPromo(null);
+      setPromoMsg(
+        e?.response?.data?.message ||
+          "Couldn't check that code. Please try again.",
+      );
+    } finally {
+      setPromoBusy(false);
     }
   };
 
@@ -1085,10 +1137,73 @@ export default function BookingPage() {
                   <span>-AED {estimatedDiscount}</span>
                 </div>
               )}
+              {(isFlexiblePricing || Number(estimatedTotal) > 0) && (
+                <div className="mb-3 rounded-lg bg-brand-cream/60 p-3">
+                  {appliedPromo ? (
+                    <div className="flex items-center justify-between text-xs font-semibold text-green-700">
+                      <span className="flex items-center gap-1">
+                        <IcTag size={13} /> Promo {appliedPromo.code} (
+                        {appliedPromo.percent}% off)
+                      </span>
+                      <span className="flex items-center gap-2">
+                        -AED {promoTotals(estimatedTotal, appliedPromo.percent).discount}
+                        <button
+                          type="button"
+                          onClick={() => setAppliedPromo(null)}
+                          className="font-bold underline"
+                        >
+                          Remove
+                        </button>
+                      </span>
+                    </div>
+                  ) : (
+                    <>
+                      <label className="mb-1.5 block text-xs font-bold">
+                        Have a promo code?
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          value={promoInput}
+                          onChange={(e) => setPromoInput(e.target.value)}
+                          placeholder="TRIAL"
+                          autoCapitalize="characters"
+                          className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm uppercase"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleApplyPromo()}
+                          disabled={promoBusy || !promoInput.trim()}
+                          className="rounded-lg bg-brand-orange px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
+                        >
+                          {promoBusy ? "Checking…" : "Apply"}
+                        </button>
+                      </div>
+                      {suggestedPromo && (
+                        <button
+                          type="button"
+                          onClick={() => handleApplyPromo(suggestedPromo.code)}
+                          className="mt-2 text-xs font-semibold text-brand-orange underline"
+                        >
+                          You have a code: use {suggestedPromo.code} (
+                          {suggestedPromo.percent}% off)
+                        </button>
+                      )}
+                      {promoMsg && (
+                        <p className="mt-2 text-xs font-semibold text-red-600">
+                          {promoMsg}
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
               <div className="mb-5 flex items-center justify-between border-t border-gray-100 pt-3.5">
                 <span className="font-bold">Total</span>
                 <span className="text-xl font-bold text-brand-orange">
-                  AED {estimatedTotal}
+                  AED{" "}
+                  {appliedPromo
+                    ? promoTotals(estimatedTotal, appliedPromo.percent).total
+                    : estimatedTotal}
                 </span>
               </div>
               <button

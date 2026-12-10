@@ -140,6 +140,17 @@ const bookingSchema = new mongoose.Schema(
     discountPercent: { type: Number, default: 0 },
     discountAmount: { type: Number, default: 0, min: 0 },
 
+    // TRIAL PROMO CODE: parent ne jo code lagaya uska record. discountAmount
+    // wo rakam hai jo sibling discount ke BAAD wale subtotal se kati.
+    // totalAmount / commissionAmount / instructorEarning pehle hi promo ke
+    // baad ke hain (bookingController.js createBooking).
+    promo: {
+      code: String,
+      percent: Number,
+      discountAmount: { type: Number, min: 0 },
+      codeId: { type: mongoose.Schema.Types.ObjectId, ref: "PromoRedemption" },
+    },
+
     subtotal: { type: Number, required: true, min: 0 }, // discount ke BAAD - parent isi ka payment karta hai
     currency: { type: String, default: "AED" },
     commissionPercent: { type: Number, required: true },

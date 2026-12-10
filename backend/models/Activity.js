@@ -128,6 +128,15 @@ const activitySchema = new mongoose.Schema(
       percent: { type: Number, min: 0, max: 50, default: 0 },
     },
     /**
+     * TRIAL PROMO: free trial class par on ho to jis parent ki ye trial ho
+     * chuki ho wo code "TRIAL" (5% off) usi instructor ki paid classes par
+     * ek baar istemal kar sakta hai (promoService.js). Sirf admin script se on
+     * hota hai (set-trial-promo.js), instructor ke forms se nahi.
+     */
+    trialPromo: {
+      enabled: { type: Boolean, default: false },
+    },
+    /**
      * Flexible/pay-what-you-can pricing - instructor apni class par ye on
      * kar sake to `price` field sirf ek "suggested" amount reh jata hai,
      * aur booking ke waqt parent khud apni marzi ka amount likh sakta hai

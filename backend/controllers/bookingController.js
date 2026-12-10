@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Booking = require("../models/Booking");
 const { sessionHasStarted } = require("../utils/sessionTime");
 const Activity = require("../models/Activity");
@@ -6,6 +7,8 @@ const PDFDocument = require("pdfkit");
 const User = require("../models/User");
 const { sendEmail } = require("../utils/sendEmail");
 const tpl = require("../utils/emailTemplates");
+const promoService = require("../utils/promoService");
+const { applyPromo } = require("../utils/promoMath");
 
 /**
  * Commission .env se aati hai. Booking ke waqt ka rate booking me
@@ -44,6 +47,7 @@ const createBooking = async (req, res, next) => {
       childIds,
       parentNotes,
       customAmount,
+      promoCode,
     } = req.body;
 
     if (
@@ -261,6 +265,27 @@ const createBooking = async (req, res, next) => {
 
     const numberOfChildren = children.length;
 
+    /* ------------------- 2b. Promo code (sirf check) -------------------
+     * Seat reserve hone se PEHLE read-only check, taake galat code par koi
+     * seat na ruke. Asli claim (atomic) neeche Booking banane se thori der
+     * pehle hota hai. Promo sirf paid, non-fundraiser class par chalta hai.
+     */
+    if (promoCode) {
+      if (activity.fundraiser?.enabled || !(pricePerChild > 0)) {
+        return res
+          .status(400)
+          .json({ success: false, message: promoService.GENERIC_MESSAGE });
+      }
+      const check = await promoService.checkCode(
+        promoCode,
+        req.user._id,
+        activity,
+      );
+      if (!check.ok) {
+        return res.status(400).json({ success: false, message: check.message });
+      }
+    }
+
     /* --------------------- 3. Seats - ATOMIC reserve --------------------- */
     /**
      * Ye is poore system ka sab se ahem hissa hai.
@@ -418,8 +443,44 @@ const createBooking = async (req, res, next) => {
      */
     const isFree = totalAmount === 0;
 
+    // Booking ki _id pehle se: promo claim isi id ke saath atomic hota hai
+    const bookingId = new mongoose.Types.ObjectId();
+    let claimedPromo = null;
     try {
+      /**
+       * Promo claim: atomic (active -> used). Do tabs ek hi code par ek
+       * saath aayen to sirf ek jeetta hai. Haarne wale ki seats wapas
+       * (neeche catch me) aur 400.
+       */
+      let money = { totalAmount, commissionAmount, instructorEarning };
+      let promoInfo;
+      if (promoCode) {
+        const claim = await promoService.claimCode(
+          promoCode,
+          req.user._id,
+          activity,
+          bookingId,
+        );
+        if (!claim.ok) {
+          const err = new Error(claim.message);
+          err.promoMessage = claim.message;
+          throw err;
+        }
+        claimedPromo = claim.promo;
+        money = applyPromo(
+          { subtotal, commissionAmount, instructorEarning },
+          claimedPromo.percent,
+        );
+        promoInfo = {
+          code: claimedPromo.code,
+          percent: claimedPromo.percent,
+          discountAmount: money.promoDiscountAmount,
+          codeId: claimedPromo._id,
+        };
+      }
+
       const booking = await Booking.create({
+        _id: bookingId,
         parent: req.user._id,
         activity: activity._id,
         activityTitle: activity.title,
@@ -458,9 +519,10 @@ const createBooking = async (req, res, next) => {
         subtotal,
         currency: activity.currency,
         commissionPercent,
-        commissionAmount,
-        instructorEarning,
-        totalAmount,
+        commissionAmount: money.commissionAmount,
+        instructorEarning: money.instructorEarning,
+        totalAmount: money.totalAmount,
+        ...(promoInfo && { promo: promoInfo }),
 
         ...(isFree
           ? { status: "confirmed", paymentStatus: "external" }
@@ -529,6 +591,18 @@ const createBooking = async (req, res, next) => {
         ),
       );
 
+      // Booking nahi bani to claim kiya hua code wapas
+      if (claimedPromo) {
+        await promoService
+          .releaseCodeForBooking(bookingId)
+          .catch((e) => console.error("[promo] release failed:", e.message));
+      }
+
+      if (bookingError.promoMessage) {
+        return res
+          .status(400)
+          .json({ success: false, message: bookingError.promoMessage });
+      }
       throw bookingError;
     }
   } catch (error) {
@@ -1536,6 +1610,14 @@ const cancelBooking = async (req, res, next) => {
       });
     }
 
+    // Unpaid booking cancel hui to promo code parent ko wapas milta hai.
+    // PAID booking cancel par wapas NAHI milta (code use ho chuka).
+    if (["unpaid", "failed"].includes(cancelled.paymentStatus)) {
+      await promoService
+        .releaseCodeForBooking(cancelled._id)
+        .catch((e) => console.error("[promo] release failed:", e.message));
+    }
+
     // Seats wapas chhor do taake koi aur book kar sake. Bundle booking ho to
     // uski HAR session ki seat release honi chahiye, na ke sirf primary
     // (canonical) sessionId ki, warna baqi dates hamesha ke liye block
@@ -1840,6 +1922,13 @@ const getBookingReceipt = async (req, res, next) => {
       row(
         `Sibling discount (${booking.discountPercent}%)`,
         `- ${aed(booking.discountAmount)}`,
+      );
+    }
+    // Promo code laga ho to alag line, warna 100 - 95 ka farq samajh nahi aata
+    if (Number(booking.promo?.discountAmount) > 0) {
+      row(
+        `Promo code ${booking.promo.code} (${booking.promo.percent}%)`,
+        `- ${aed(booking.promo.discountAmount)}`,
       );
     }
     y += 2;

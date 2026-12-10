@@ -274,6 +274,30 @@ function ActivityDetailPage() {
   const { id } = useParams();
 
   const [activity, setActivity] = useState(null);
+
+  // "Booked a free trial? Use code TRIAL" wali line: server batata hai ke is
+  // class par code chal sakta hai ya nahi (hook hai, early returns se pehle).
+  const [trialPromo, setTrialPromo] = useState(null);
+  const trialPromoActivityId = activity?._id || activity?.id;
+  useEffect(() => {
+    if (!trialPromoActivityId) return undefined;
+    let alive = true;
+    api
+      .get("/promo/info", { params: { activityId: trialPromoActivityId } })
+      .then(({ data }) => {
+        if (alive) {
+          setTrialPromo(
+            data?.available
+              ? { code: data.code, percent: data.percent }
+              : null,
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [trialPromoActivityId]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [related, setRelated] = useState([]);
@@ -1898,6 +1922,15 @@ function ActivityDetailPage() {
                       ? "Fully booked"
                       : "Book Now"}
                 </Link>
+                {trialPromo && (
+                  <p className="mt-3 rounded-lg bg-brand-cream px-3 py-2 text-center text-xs font-semibold text-brand-brown">
+                    Booked a free trial? Use code{" "}
+                    <span className="font-bold tracking-wider text-brand-orange">
+                      {trialPromo.code}
+                    </span>{" "}
+                    at checkout for {trialPromo.percent}% off.
+                  </p>
+                )}
                 <div className="mt-2.5 flex items-center justify-center gap-1 text-[11px] text-brand-brown/55">
                   <LockIcon /> Secure payment
                 </div>
