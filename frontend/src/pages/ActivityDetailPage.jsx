@@ -24,6 +24,7 @@ import {
   asNum,
   fmtDate,
 } from "../api/normalize";
+import { sessionNotStarted } from "../utils/sessionTime";
 
 /**
  * Activity ki video (videoUrl). Cloudinary ki video website par muted loop
@@ -470,7 +471,7 @@ function ActivityDetailPage() {
   function isBookableSession(s, now) {
     return (
       s?.date &&
-      new Date(s.date) >= now &&
+      sessionNotStarted(s) &&
       s.status !== "cancelled" &&
       sessionHasSeats(s)
     );
@@ -495,7 +496,7 @@ function ActivityDetailPage() {
     const now = new Date();
     now.setHours(0, 0, 0, 0);
     return a.sessions.filter(
-      (s) => s?.date && new Date(s.date) >= now && s.status !== "cancelled",
+      (s) => s?.date && sessionNotStarted(s) && s.status !== "cancelled",
     );
   }
   /**
@@ -523,6 +524,7 @@ function ActivityDetailPage() {
           s?.date &&
           sameDay(new Date(s.date), date) &&
           s.status !== "cancelled" &&
+          sessionNotStarted(s) &&
           sessionHasSeats(s),
       )
       .map((s) => s.startTime || s.time)
@@ -671,7 +673,7 @@ function ActivityDetailPage() {
   const now = new Date();
   const upcomingSessions = (a.sessions || [])
     .filter(
-      (s) => s?.date && new Date(s.date) >= now && s.status !== "cancelled",
+      (s) => s?.date && sessionNotStarted(s, now) && s.status !== "cancelled",
     )
     .sort((x, y) => new Date(x.date) - new Date(y.date));
 
@@ -801,7 +803,7 @@ function ActivityDetailPage() {
             b.sessions.length >= 2 &&
             b.sessions.length === (b.sessionIds || []).length &&
             b.sessions.every(
-              (s) => s.status === "scheduled" && new Date(s.date) >= now,
+              (s) => s.status === "scheduled" && sessionNotStarted(s, now),
             ),
         )
         .sort(

@@ -13,6 +13,7 @@ import Footer from "../components/Footer";
 import api from "../api/axios";
 import { getStoredUser } from "../api/auth";
 import { pickImg } from "../api/normalize";
+import { sessionNotStarted } from "../utils/sessionTime";
 
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY);
 
@@ -499,7 +500,7 @@ export default function BookingPage() {
   const sessions = packageOnly
     ? []
     : allSessions
-        .filter((s) => s.status === "scheduled" && new Date(s.date) >= now)
+        .filter((s) => s.status === "scheduled" && sessionNotStarted(s, now))
         .sort((x, y) => new Date(x.date) - new Date(y.date));
 
   // Bundles jo abhi book kiye ja saktay hain - active, kam se kam 2
@@ -522,7 +523,7 @@ export default function BookingPage() {
         b.sessions.length >= 2 &&
         b.sessions.length === (b.sessionIds || []).length &&
         b.sessions.every(
-          (s) => s.status === "scheduled" && new Date(s.date) >= now,
+          (s) => s.status === "scheduled" && sessionNotStarted(s, now),
         ),
     );
 

@@ -1,4 +1,5 @@
 const Booking = require("../models/Booking");
+const { sessionHasStarted } = require("../utils/sessionTime");
 const Activity = require("../models/Activity");
 const Child = require("../models/Child");
 const PDFDocument = require("pdfkit");
@@ -134,7 +135,7 @@ const createBooking = async (req, res, next) => {
 
       const now = new Date();
       const bad = sessionsToReserve.find(
-        (s) => s.status !== "scheduled" || new Date(s.date) < now,
+        (s) => s.status !== "scheduled" || sessionHasStarted(s, now),
       );
       if (bad) {
         return res.status(400).json({
@@ -152,8 +153,10 @@ const createBooking = async (req, res, next) => {
           .json({ success: false, message: "This session is not available" });
       }
 
-      // Guzri hui date par booking nahi
-      if (new Date(session.date) < new Date()) {
+      // Shuru ho chuki class par booking nahi (date + shuru ka waqt dekha
+      // jata hai, sirf date nahi: warna usi din ki shaam wali class subah
+      // hi "guzri hui" lagti thi)
+      if (sessionHasStarted(session)) {
         return res.status(400).json({
           success: false,
           message: "This session has already passed",
