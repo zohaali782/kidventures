@@ -1419,8 +1419,12 @@ const getInstructorBookings = async (req, res, next) => {
        * parent tak pohanchana hota hai, aur sirf number se email nahi
        * bheji ja sakti. (Fundraiser booking me account hi nahi hota, wahan
        * naam aur number offlineParent me hote hain.)
+       *
+       * Phone number instructor ko nahi jata (privacy): sirf naam aur email.
+       * Fundraiser/manual booking ka offlineParent.phone alag hai, wo
+       * instructor ne khud likha hota hai.
        */
-      .populate("parent", "name email phone")
+      .populate("parent", "name email")
       .sort({ sessionDate: 1 });
 
     res.json({ success: true, count: bookings.length, bookings });
@@ -1486,7 +1490,14 @@ const getBookingById = async (req, res, next) => {
       }
     }
 
-    res.json({ success: true, booking, onlineLink });
+    // Parent ka phone sirf parent khud aur admin dekh sakte hain, instructor nahi.
+    let out = booking;
+    if (!isParent && !isAdmin && booking.parent) {
+      out = booking.toObject();
+      delete out.parent.phone;
+    }
+
+    res.json({ success: true, booking: out, onlineLink });
   } catch (error) {
     next(error);
   }
@@ -1714,7 +1725,7 @@ const getSessionAttendees = async (req, res, next) => {
         { sessionId: req.params.sessionId },
         { "bundleSessions.sessionId": req.params.sessionId },
       ],
-    }).populate("parent", "name phone");
+    }).populate("parent", "name");
 
     // Sirf wohi cheezein bhejni hain jo instructor ko chahiyen
     const attendees = bookings.flatMap((booking) => {
@@ -1744,7 +1755,9 @@ const getSessionAttendees = async (req, res, next) => {
         // Manual booking par parent account nahi hota, naam/number
         // offlineParent me hote hain
         parentName: booking.parent?.name || booking.offlineParent?.name,
-        parentPhone: booking.parent?.phone || booking.offlineParent?.phone,
+        // Account wale parent ka phone instructor ko nahi dikhta; offlineParent
+        // ka number instructor ne khud diya hota hai.
+        parentPhone: booking.offlineParent?.phone,
         bookingNumber: booking.bookingNumber,
       }));
     });
