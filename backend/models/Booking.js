@@ -242,6 +242,8 @@ const bookingSchema = new mongoose.Schema(
       cancellation: { type: Boolean, default: false },
       // Trial ke baad "thank you + TRIAL code" email ja chuki (send-trial-promo-emails.js)
       trialPromo: { type: Boolean, default: false },
+      // Trial parents ko paid workshop/package ki email ja chuki (send-trial-workshop-emails.js)
+      trialWorkshop: { type: Boolean, default: false },
       // Fundraiser: expire hone se pehle instructor ko yaad dihani email
       fundraiserReminder: { type: Boolean, default: false },
     },

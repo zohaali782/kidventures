@@ -311,7 +311,8 @@ export default function EditClassPage() {
       if (!bundles.some((b) => b.status === "active"))
         e.bookingMode =
           "Create a package first in the Packages section below (pick its dates and price), then save.";
-    } else if (!form.price) e.price = "Enter a price";
+    } else if (form.price === "" || form.price == null || Number(form.price) < 0)
+      e.price = "Enter a price (0 for a free trial)";
     if (!form.capacity || Number(form.capacity) < 1)
       e.capacity = "Enter class capacity";
     if (form.siblingDiscountEnabled) {

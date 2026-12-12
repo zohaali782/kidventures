@@ -1,5 +1,8 @@
 const Booking = require("../models/Booking");
 const Activity = require("../models/Activity");
+// populate("parent") ke liye User model register hona zaroori hai (script akeli
+// chale to koi aur file isay load nahi karti)
+require("../models/User");
 const { sendEmail } = require("./sendEmail");
 const tpl = require("./emailTemplates");
 const { sessionHasStarted } = require("./sessionTime");
@@ -25,8 +28,21 @@ function makeSender({
   sendEmail,
   tpl,
   now = () => new Date(),
+  // Kaun si email aur kis flag se "ja chuki" mark hoti hai. Default: "thank you
+  // + TRIAL"; workshop wali email wohi selection kisi aur flag/mail se chalati hai.
+  flagField = "emailsSent.trialPromo",
+  buildMail = (parent) =>
+    tpl.trialPromoEmail({
+      parentName: parent.name,
+      classTitle: parent.classTitle,
+    }),
 }) {
-  return async function sendTrialPromoEmails({ dryRun = true } = {}) {
+  return async function sendTrialPromoEmails({
+    dryRun = true,
+    context,
+    // Is class ki booking wale parents ko email nahi (wo pehle hi book kar chuke)
+    excludeActivityId,
+  } = {}) {
     const result = { recipients: [], sent: 0, failed: 0 };
 
     const activities = await Activity.find({
@@ -42,15 +58,26 @@ function makeSender({
       paymentStatus: "external",
       totalAmount: 0,
       activity: { $in: ids },
-      "emailsSent.trialPromo": { $ne: true },
+      [flagField]: { $ne: true },
     })
       .populate("parent", "name email")
       .limit(1000);
+
+    // Pehle hi is class ke booked parents
+    const alreadyBooked = new Set();
+    if (excludeActivityId) {
+      const booked = await Booking.find({
+        activity: String(excludeActivityId),
+        status: { $in: ["pending", "confirmed"] },
+      }).select("parent");
+      booked.forEach((x) => alreadyBooked.add(String(x.parent?._id || x.parent)));
+    }
 
     // Parent ke hisaab se jama karo
     const byParent = new Map();
     for (const b of bookings) {
       if (!b.parent?.email) continue;
+      if (alreadyBooked.has(String(b.parent._id))) continue;
       const started = sessionHasStarted(
         { date: b.sessionDate, startTime: b.startTime },
         now(),
@@ -76,14 +103,11 @@ function makeSender({
 
     for (const p of byParent.values()) {
       try {
-        const mail = tpl.trialPromoEmail({
-          parentName: p.name,
-          classTitle: p.classTitle,
-        });
+        const mail = buildMail(p, context);
         await sendEmail({ to: p.email, ...mail });
         await Booking.updateMany(
           { _id: { $in: p.bookingIds } },
-          { $set: { "emailsSent.trialPromo": true } },
+          { $set: { [flagField]: true } },
         );
         result.sent++;
       } catch (err) {

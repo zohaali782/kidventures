@@ -365,6 +365,64 @@ function trialPromoEmail({ parentName, classTitle }) {
   };
 }
 
+/* ---------- 2b3. Parent: trial ke baad agla qadam (paid package) + TRIAL ---------- */
+/**
+ * workshop = workshopMailData.buildWorkshopContext(...): title, intro,
+ * priceText, dates[], learnings[], siblingPercent, url. Sab data Activity se.
+ */
+function trialWorkshopEmail({ parentName, workshop }) {
+  const w = workshop;
+  const list = (items) =>
+    `<ul style="margin:0 0 16px 18px;padding:0;">${items
+      .map((x) => `<li style="margin-bottom:4px;">${esc(x)}</li>`)
+      .join("")}</ul>`;
+
+  return {
+    subject: subj(`Next up: ${w.title}`),
+    html: layout({
+      heading: `Keep the momentum going, ${parentName || "there"}!`,
+      body: `
+        <p style="margin:0 0 16px 0;">Your child has had a taste of what we
+        do. If they enjoyed it, here is a great next step.</p>
+        <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:16px;">
+          <tr><td style="background:#f6f3ee;border-radius:10px;padding:16px;">
+            <div style="font-size:17px;font-weight:bold;color:${BRAND.brown};margin-bottom:6px;">${esc(w.title)}</div>
+            ${w.intro ? `<div style="font-size:14px;margin-bottom:10px;">${esc(w.intro)}</div>` : ""}
+            <div style="font-size:14px;font-weight:bold;color:${BRAND.brown};margin-bottom:4px;">${esc(w.priceText)}</div>
+            ${
+              w.dates?.length
+                ? `<div style="font-size:13px;color:#555;">${w.dates.map(esc).join(" &middot; ")}</div>`
+                : ""
+            }
+          </td></tr>
+        </table>
+        ${
+          w.learnings?.length
+            ? `<p style="margin:0 0 8px 0;font-weight:bold;">What children will learn</p>${list(w.learnings)}`
+            : ""
+        }
+        <p style="margin:0 0 12px 0;">As a thank-you for joining the free trial,
+        use this code at checkout for an extra 5% off:</p>
+        <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:12px;">
+          <tr><td align="center" style="background:#f6f3ee;border-radius:10px;padding:14px 16px;">
+            <div style="font-size:26px;font-weight:bold;letter-spacing:4px;color:${BRAND.brown};">TRIAL</div>
+          </td></tr>
+        </table>
+        ${
+          w.siblingPercent > 0
+            ? `<p style="margin:0 0 12px 0;font-size:13px;color:#555;">Booking 2+ children together? You also get ${esc(w.siblingPercent)}% off the total.</p>`
+            : ""
+        }
+        <p style="margin:0;font-size:12px;color:#777;">
+          Type TRIAL in the "Have a promo code?" box and tap Apply. It works
+          once per family.
+        </p>`,
+      ctaText: "View the workshop",
+      ctaUrl: w.url,
+    }),
+  };
+}
+
 /* ---------- 2c. Instructor: kal ki class ka khulasa ---------- */
 /**
  * Instructor ko poore session ka EK email, chahe us din 10 bookings hon.
@@ -705,6 +763,7 @@ module.exports = {
   newBookingInstructor,
   classReminderParent,
   trialPromoEmail,
+  trialWorkshopEmail,
   classReminderInstructor,
   instructorApproved,
   instructorRejected,

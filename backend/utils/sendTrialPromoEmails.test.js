@@ -106,3 +106,83 @@ test("no flagged classes means nothing is queried or sent", async () => {
   assert.equal(sent.length, 0);
   assert.equal(seen.bookingFilter, undefined);
 });
+
+test("loading the sender registers the User model (populate('parent') crashed without it)", () => {
+  const mongoose = require("mongoose");
+  require("./sendTrialPromoEmails");
+  assert.ok(
+    mongoose.models.User,
+    "User model must be registered so Booking.populate('parent') works",
+  );
+});
+
+test("custom flag field and mail builder are used (workshop email reuses the same selection)", async () => {
+  const sent = [];
+  const marked = [];
+  const seen = {};
+  const Activity = {
+    find: () => {
+      const p = Promise.resolve([{ _id: "t1", fundraiser: { enabled: false } }]);
+      p.select = () => p;
+      return p;
+    },
+  };
+  const Booking = {
+    find: (f) => {
+      seen.filter = f;
+      const p = Promise.resolve([b("b1", "p1")]);
+      p.populate = () => p;
+      p.limit = () => p;
+      return p;
+    },
+    updateMany: async (filter, update) => marked.push({ filter, update }),
+  };
+  const send = makeSender({
+    Booking,
+    Activity,
+    sendEmail: async (m) => sent.push(m),
+    tpl: {},
+    now: () => NOW,
+    flagField: "emailsSent.trialWorkshop",
+    buildMail: (parent, ctx) => ({ subject: ctx.title, html: parent.name }),
+  });
+  await send({ dryRun: false, context: { title: "Winter" } });
+  assert.equal(seen.filter["emailsSent.trialWorkshop"].$ne, true);
+  assert.equal(sent[0].subject, "Winter");
+  assert.equal(marked[0].update.$set["emailsSent.trialWorkshop"], true);
+});
+
+test("parents who already booked the promoted class are skipped", async () => {
+  const sent = [];
+  const Activity = {
+    find: () => {
+      const p = Promise.resolve([{ _id: "t1", fundraiser: { enabled: false } }]);
+      p.select = () => p;
+      return p;
+    },
+  };
+  const Booking = {
+    find: (f) => {
+      const isExclusion = typeof f.activity === "string";
+      const rows = isExclusion
+        ? [{ parent: "p1" }]
+        : [b("b1", "p1"), b("b2", "p2")];
+      const p = Promise.resolve(rows);
+      p.populate = () => p;
+      p.select = () => p;
+      p.limit = () => p;
+      return p;
+    },
+    updateMany: async () => {},
+  };
+  const send = makeSender({
+    Booking,
+    Activity,
+    sendEmail: async (m) => sent.push(m),
+    tpl: { trialPromoEmail: () => ({ subject: "s", html: "h" }) },
+    now: () => NOW,
+  });
+  const r = await send({ dryRun: false, excludeActivityId: "promoted1" });
+  assert.deepEqual(r.recipients.map((x) => x.email), ["p2@x.com"]);
+  assert.equal(sent.length, 1);
+});
